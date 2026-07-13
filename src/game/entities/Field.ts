@@ -3,8 +3,9 @@ import Phaser from 'phaser';
 const YARD_WIDTH = 16; // pixels per yard
 const FIELD_YARDS = 120; // 100 yards + 2 end zones (10 each)
 const FIELD_WIDTH = FIELD_YARDS * YARD_WIDTH;
-const FIELD_HEIGHT = 320;
 const ENDZONE_YARDS = 10;
+
+let FIELD_HEIGHT = 320; // updated dynamically from canvas size
 
 export class Field {
   private scene: Phaser.Scene;
@@ -12,6 +13,8 @@ export class Field {
 
   constructor(scene: Phaser.Scene) {
     this.scene = scene;
+    // Use the actual game canvas height so the field fills the viewport
+    FIELD_HEIGHT = scene.cameras.main.height;
     this.container = scene.add.container(0, 0);
     this.draw();
   }
