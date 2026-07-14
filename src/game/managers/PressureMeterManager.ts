@@ -51,12 +51,15 @@ export class PressureMeterManager {
     return this.active;
   }
 
-  runMeter(throwDepth: number): Promise<MeterResult> {
+  private gracePeriod = false;
+
+  runMeter(throwDepth: number, gracePeriod = false): Promise<MeterResult> {
     return new Promise((resolve) => {
-      this.resolve    = resolve;
-      this.throwDepth = throwDepth;
-      this.startTime  = this.scene.time.now;
-      this.active     = true;
+      this.resolve     = resolve;
+      this.throwDepth  = throwDepth;
+      this.startTime   = this.scene.time.now;
+      this.gracePeriod = gracePeriod;
+      this.active      = true;
       this.buildGraphics();
     });
   }
@@ -75,6 +78,9 @@ export class PressureMeterManager {
     const needleX = ((Math.sin((elapsed / 1000) * Math.PI * 2 * OSCILLATE_HZ) + 1) / 2) * BAR_W;
 
     this.redraw(progress, needleX);
+
+    // Grace period only applied when coming from the mash meter
+    if (this.gracePeriod && elapsed < 1500) return;
 
     if (this.spaceKey && Phaser.Input.Keyboard.JustDown(this.spaceKey)) {
       const ratio = needleX / BAR_W;

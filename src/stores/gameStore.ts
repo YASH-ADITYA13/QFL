@@ -12,7 +12,11 @@ export type GamePhase =
   | 'SKILL'
   | 'POST_PLAY'
   | 'POWER_UP'
-  | 'GAME_OVER';
+  | 'GAME_OVER'
+  | 'CPU_PRE_SNAP'
+  | 'CPU_BLUFF'
+  | 'CPU_QUESTION'
+  | 'CPU_ANIMATE';
 
 export interface GameState {
   score: number;
@@ -48,6 +52,9 @@ export const useGameStore = defineStore('game', () => {
   const turnovers = ref(0);
   const selectedPlay = ref<PlayType | null>(null);
   const activePowerUp = ref<string | null>(null);
+  const isPlayerAttacking = ref(true);
+  const cpuFieldPosition = ref(20);
+  const cpuDown = ref(1);
 
   const accuracy = computed(() =>
     totalAnswered.value === 0 ? 0 : Math.round((totalCorrect.value / totalAnswered.value) * 100)
@@ -77,6 +84,9 @@ export const useGameStore = defineStore('game', () => {
     turnovers.value = 0;
     selectedPlay.value = null;
     activePowerUp.value = null;
+    isPlayerAttacking.value = true;
+    cpuFieldPosition.value = 20;
+    cpuDown.value = 1;
   }
 
   return {
@@ -95,6 +105,9 @@ export const useGameStore = defineStore('game', () => {
     turnovers,
     selectedPlay,
     activePowerUp,
+    isPlayerAttacking,
+    cpuFieldPosition,
+    cpuDown,
     accuracy,
     totalYards,
     timeDisplay,

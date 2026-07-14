@@ -1,18 +1,21 @@
 import Phaser from 'phaser';
 import { Field } from '../entities/Field';
 import { Player } from '../entities/Player';
+import { Football } from '../entities/Football';
 import { RiskConfig } from '../quiz/types';
 
 const CARRIER_SPEED = 280; // px/sec
 const TACKLE_RADIUS = 26; // px
 const Y_INSET = 28; // keep carrier off the sidelines
 const DEFENDER_TEXTURES = ['def1', 'def2', 'def3'];
+const DEFENDER_BASE_SPEED = 110; // px/sec — slower than carrier so player can outrun
 
 export interface YacOptions {
   carrier: Player;
   /** Line of scrimmage — yards are measured as advance from here. */
   lineOfScrimmage: number;
   config: RiskConfig;
+  ball?: Football;
 }
 
 interface RunInput {
@@ -38,6 +41,7 @@ export class SkillPlayManager {
   private active = false;
   private diving = false; // true while slide animation is playing
   private carrier: Player | null = null;
+  private ball: Football | null = null;
   private startYard = 20; // line of scrimmage (pre-snap field position)
   private baseYards = 0; // floor so a correct answer never nets less than this
   private endTime = 0;
@@ -67,6 +71,7 @@ export class SkillPlayManager {
     return new Promise((resolve) => {
       this.resolveRun = resolve;
       this.carrier = opts.carrier;
+      this.ball = opts.ball ?? null;
       this.startYard = opts.lineOfScrimmage;
       this.baseYards = opts.config.baseYards;
       this.endTime = this.scene.time.now + opts.config.runTimeMs;
@@ -111,17 +116,35 @@ export class SkillPlayManager {
     }
     this.carrier.moveByVelocity(vx, vy, delta, Y_INSET);
 
+    // Keep ball tucked in carrier's right arm
+    if (this.ball) {
+      this.ball.sprite.setPosition(
+        this.carrier.sprite.x + 10,
+        this.carrier.sprite.y + 6
+      );
+    }
+
     // Touchdown: reached the opponent goal line.
     if (Field.pixelToYard(this.carrier.sprite.x) >= 100) {
       this.finish('TOUCHDOWN');
       return;
     }
 
-    // Tackle: within radius of any defender.
+    // Defenders chase the carrier
     const cx = this.carrier.sprite.x;
     const cy = this.carrier.sprite.y;
     for (const d of this.defenderSprites) {
-      if (Phaser.Math.Distance.Between(cx, cy, d.x, d.y) < TACKLE_RADIUS) {
+      // Each defender has a speed stored in its data map
+      const speed: number = d.getData('speed') ?? DEFENDER_BASE_SPEED;
+      const dx = cx - d.x;
+      const dy = cy - d.y;
+      const dist = Math.sqrt(dx * dx + dy * dy);
+      if (dist > 1) {
+        const step = speed * (delta / 1000);
+        d.x += (dx / dist) * step;
+        d.y += (dy / dist) * step;
+      }
+      if (dist < TACKLE_RADIUS) {
         this.finish('TACKLED');
         return;
       }
@@ -223,6 +246,8 @@ export class SkillPlayManager {
       const sprite = this.scene.add.sprite(x, y, tex);
       sprite.setOrigin(0.5);
       sprite.setDepth(4);
+      // Vary speed slightly per defender so they don't move in perfect lockstep
+      sprite.setData('speed', DEFENDER_BASE_SPEED + Phaser.Math.Between(-20, 30));
       this.defenderSprites.push(sprite);
     }
   }
@@ -263,6 +288,12 @@ export class SkillPlayManager {
     // a correct answer never gains less than the catch was worth.
     const rawYards = Field.pixelToYard(this.carrier.sprite.x) - this.startYard;
     const yards = Math.max(Math.round(rawYards), this.baseYards);
+
+    // Hide ball
+    if (this.ball) {
+      this.ball.hide();
+      this.ball = null;
+    }
 
     // Clean up gauntlet + prompt.
     this.defenderSprites.forEach((s) => s.destroy());

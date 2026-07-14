@@ -186,18 +186,18 @@ export class Field {
     const gfx = this.scene.add.graphics();
     gfx.setName('markers');
 
-    // Line of scrimmage (yellow)
+    // Line of scrimmage (blue)
     const losX = Field.yardToPixel(lineOfScrimmage);
-    gfx.lineStyle(3, 0xffff00, 0.8);
+    gfx.lineStyle(3, 0x3b82f6, 0.9);
     gfx.beginPath();
     gfx.moveTo(losX, 0);
     gfx.lineTo(losX, FIELD_HEIGHT);
     gfx.strokePath();
 
-    // First down marker (orange) — only if within the field
+    // First down marker (yellow) — only if within the field
     if (firstDownLine <= 100) {
       const fdX = Field.yardToPixel(firstDownLine);
-      gfx.lineStyle(3, 0xff6600, 0.8);
+      gfx.lineStyle(3, 0xeab308, 0.9);
       gfx.beginPath();
       gfx.moveTo(fdX, 0);
       gfx.lineTo(fdX, FIELD_HEIGHT);

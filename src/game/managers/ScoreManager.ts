@@ -65,9 +65,28 @@ export class ScoreManager {
   }
 
   turnover() {
-    const s = this.store;
-    s.turnovers++;
-    s.opponentScore += 3; // Opponent FG
+    this.store.turnovers++;
+  }
+
+  startCpuDrive() {
+    this.store.cpuFieldPosition = 20;
+    this.store.cpuDown = 1;
+  }
+
+  cpuAdvanceYards(yards: number) {
+    this.store.cpuFieldPosition = Math.min(this.store.cpuFieldPosition + yards, 100);
+  }
+
+  cpuIncrementDown() {
+    this.store.cpuDown++;
+  }
+
+  isCpuDownFailed(): boolean {
+    return this.store.cpuDown > 2;
+  }
+
+  get cpuFieldPos(): number {
+    return this.store.cpuFieldPosition;
   }
 
   resetAfterScore() {

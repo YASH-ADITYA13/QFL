@@ -44,7 +44,6 @@ export class AnimationManager {
         ball.show();
         wr.runRoute(catchYard, wrTargetY, 400);
         await ball.throwTo(catchYard, wrTargetY, 500, 40);
-        ball.hide();
         await wr.catchBall();
         return { carrier: wr, catchYard };
       }
@@ -55,25 +54,24 @@ export class AnimationManager {
         ball.show();
         wr.runRoute(catchYard, wrTargetY, 600);
         await ball.throwTo(catchYard, wrTargetY, 700, 80);
-        ball.hide();
         await wr.catchBall();
         return { carrier: wr, catchYard };
       }
       case PlayType.HAIL_MARY: {
-        const catchYard = overrideCatchYard ?? Math.min(fieldPos + 45, 100);
+        const catchYard = overrideCatchYard ?? Math.min(fieldPos + 50, 100);
         const wrTargetY = centerY;
         await qb.throwPulse();
         ball.show();
         wr.runRoute(catchYard, wrTargetY, 800);
         await ball.throwTo(catchYard, wrTargetY, 900, 120);
-        ball.hide();
         await wr.catchBall();
         return { carrier: wr, catchYard };
       }
       case PlayType.QB_RUN:
       default: {
-        // No throw — the QB tucks the ball and the run begins immediately.
-        ball.hide();
+        // QB tucks the ball — keep it visible in his hands
+        ball.show();
+        ball.sprite.setPosition(qb.sprite.x + 10, qb.sprite.y + 6);
         const catchYard = fieldPos;
         return { carrier: qb, catchYard };
       }
@@ -92,17 +90,20 @@ export class AnimationManager {
     fieldPos: number
   ): Promise<void> {
     const wr  = receivers[0];
-    const def = defenders[0];
     const centerY = Field.fieldHeight / 2;
 
-    // WR runs their full route — they don't know it's being picked off
+    // Route side is derived from where the receiver starts (above or below center)
+    const side    = wr.sprite.y < centerY ? -1 : 1;  // -1=left/top, +1=right/bottom
+    const def     = side < 0 ? defenders[0] : defenders[1];
+
+    // WR runs their route to the same side they started on
     const wrTargetYard = Math.min(fieldPos + 15, 95);
-    const wrTargetY    = centerY - 50;
+    const wrTargetY    = centerY + side * 50;
     wr.runRoute(wrTargetYard, wrTargetY, 750);
 
-    // Interception point: somewhere on the ball's path, before it reaches the WR
+    // Interception point: midway along the ball's path, same side as the route
     const interceptYard = fieldPos + 7;
-    const interceptY    = centerY - 20;
+    const interceptY    = centerY + side * 20;
 
     // QB throws
     await qb.throwPulse();
@@ -229,6 +230,75 @@ export class AnimationManager {
     }
 
     await new Promise<void>((r) => this.scene.time.delayedCall(2000, r));
+  }
+
+  async animateSack(
+    qb: Quarterback,
+    defenders: Defender[],
+    ball: Football,
+    fieldPos: number
+  ): Promise<void> {
+    const centerY = Field.fieldHeight / 2;
+    ball.hide();
+
+    // All defenders rush the QB simultaneously from slightly different angles
+    const offsets = [-35, 0, 35];
+    defenders.forEach((def, i) =>
+      def.rushQB(fieldPos - 2, centerY + offsets[i], 280 + i * 40)
+    );
+    await new Promise<void>((r) => this.scene.time.delayedCall(360, r));
+
+    // Pile-on: each defender squashes down on QB
+    await Promise.all(defenders.map((d) => d.tackle()));
+    await qb.sacked();
+
+    this.scene.cameras.main.shake(220, 0.012);
+    this.showText('SACKED!', 0xef4444, 38);
+    await new Promise<void>((r) => this.scene.time.delayedCall(700, r));
+  }
+
+  showPlayAnnouncement(label: string, color: number): Promise<void> {
+    const cam = this.scene.cameras.main;
+    const cx  = cam.width / 2;
+    const cy  = cam.height / 2;
+
+    const t = this.scene.add.text(cx, cy, label, {
+      fontSize: '46px',
+      fontFamily: 'Arial Black, monospace',
+      color: `#${color.toString(16).padStart(6, '0')}`,
+      fontStyle: 'bold',
+      stroke: '#000000',
+      strokeThickness: 8,
+    });
+    t.setOrigin(0.5).setScrollFactor(0).setDepth(300).setScale(0.5).setAlpha(0);
+
+    return new Promise((resolve) => {
+      // Pop in
+      this.scene.tweens.add({
+        targets: t,
+        scaleX: 1,
+        scaleY: 1,
+        alpha: 1,
+        duration: 220,
+        ease: 'Back.easeOut',
+        onComplete: () => {
+          // Hold then fade out
+          this.scene.tweens.add({
+            targets: t,
+            alpha: 0,
+            scaleX: 1.15,
+            scaleY: 1.15,
+            delay: 500,
+            duration: 300,
+            ease: 'Power2',
+            onComplete: () => {
+              t.destroy();
+              resolve();
+            },
+          });
+        },
+      });
+    });
   }
 
   private showText(text: string, color: number, size: number = 32) {

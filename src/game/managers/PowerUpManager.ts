@@ -5,9 +5,8 @@ export class PowerUpManager {
     this.store = (window as any).qfl?.gameStore;
   }
 
-  /** Check if player earned a power-up (every 3 correct in a row) */
   shouldOfferPowerUp(): boolean {
-    return this.store.streak > 0 && this.store.streak % 3 === 0;
+    return false;
   }
 
   applyPowerUp(powerUp: string) {

@@ -16,7 +16,7 @@ const router = useRouter();
 const store = useGameStore();
 const { getQuestion, reset: resetQuestions } = useQuizQuestions();
 
-const showDirectionPicker = ref(false);
+const showDirectionPicker = ref<'attack' | 'defend' | false>(false);
 const showQuestion = ref(false);
 const showPowerUp = ref(false);
 const currentQuestion = ref<Question | null>(null);
@@ -28,8 +28,8 @@ let gameManager: GameManager | null = null;
 // Bridge callbacks set on window for Phaser → Vue communication
 function setupBridge() {
   (window as any).qfl = {
-    showDirectionPicker: () => {
-      showDirectionPicker.value = true;
+    showDirectionPicker: (mode: 'attack' | 'defend' = 'attack') => {
+      showDirectionPicker.value = mode;
     },
     hideDirectionPicker: () => {
       showDirectionPicker.value = false;
@@ -127,7 +127,11 @@ onUnmounted(() => {
     <div id="game-container" />
     <div id="ui-overlay">
       <HUD />
-      <DirectionPicker v-if="showDirectionPicker" @select="onDirectionSelected" />
+      <DirectionPicker
+        v-if="showDirectionPicker"
+        :mode="(showDirectionPicker as 'attack' | 'defend')"
+        @select="onDirectionSelected"
+      />
       <QuestionPanel
         v-if="showQuestion && currentQuestion"
         :question="currentQuestion"

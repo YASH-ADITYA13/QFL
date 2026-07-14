@@ -1,12 +1,18 @@
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted } from 'vue';
+import { ref, computed, onMounted, onUnmounted } from 'vue';
 import type { Direction } from '../game/quiz/types';
+
+const props = withDefaults(defineProps<{ mode?: 'attack' | 'defend' }>(), { mode: 'attack' });
 
 const emit = defineEmits<{
   select: [payload: { direction: Direction }];
 }>();
 
 const chosen = ref<Direction | null>(null);
+
+const title   = computed(() => props.mode === 'defend' ? 'READ THE PLAY'             : 'CALL YOUR PLAY');
+const hint    = computed(() => props.mode === 'defend' ? 'Guess their direction · ← / →' : 'Choose your receiver · ← / →');
+const accent  = computed(() => props.mode === 'defend' ? '#3b82f6' : '#f59e0b');
 
 function pick(dir: Direction) {
   if (chosen.value) return; // already animating
@@ -27,13 +33,14 @@ onUnmounted(() => window.removeEventListener('keydown', onKeyDown));
 <template>
   <div class="dp-backdrop">
     <div class="dp-panel">
-      <div class="dp-title">CALL YOUR PLAY</div>
-      <div class="dp-hint">Choose your receiver · ← / →</div>
+      <div class="dp-title" :style="{ color: accent }">{{ title }}</div>
+      <div class="dp-hint">{{ hint }}</div>
 
       <div class="dp-buttons">
         <button
           class="dp-btn dp-left"
           :class="{ chosen: chosen === 'LEFT', unchosen: chosen === 'RIGHT' }"
+          :style="chosen !== 'RIGHT' && chosen !== 'LEFT' ? { '--dp-accent': accent } : {}"
           @click="pick('LEFT')"
         >
           <span class="dp-arrow">←</span>
@@ -43,6 +50,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeyDown));
         <button
           class="dp-btn dp-right"
           :class="{ chosen: chosen === 'RIGHT', unchosen: chosen === 'LEFT' }"
+          :style="chosen !== 'LEFT' && chosen !== 'RIGHT' ? { '--dp-accent': accent } : {}"
           @click="pick('RIGHT')"
         >
           <span class="dp-arrow">→</span>
@@ -72,7 +80,6 @@ onUnmounted(() => window.removeEventListener('keydown', onKeyDown));
 }
 
 .dp-title {
-  color: #f59e0b;
   font-size: 1.6rem;
   font-weight: 900;
   letter-spacing: 0.15em;
@@ -110,8 +117,8 @@ onUnmounted(() => window.removeEventListener('keydown', onKeyDown));
 }
 
 .dp-btn:hover:not(.unchosen) {
-  border-color: #f59e0b;
-  background: rgba(245, 158, 11, 0.18);
+  border-color: var(--dp-accent, #f59e0b);
+  background: color-mix(in srgb, var(--dp-accent, #f59e0b) 18%, transparent);
   transform: scale(1.05);
 }
 

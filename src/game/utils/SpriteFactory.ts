@@ -42,6 +42,29 @@ export class SpriteFactory {
     ctx.shadowOffsetX = 2;
     ctx.shadowOffsetY = 2;
 
+    // ── Arms + hands (drawn first so pads/torso paint over the inner ends) ─
+    ctx.fillStyle = primary;
+    // Left arm
+    ctx.beginPath();
+    ctx.roundRect(0, 28, 8, 10, 3);
+    ctx.fill();
+    // Left fist (white)
+    ctx.fillStyle = '#f0f0f0';
+    ctx.beginPath();
+    ctx.arc(2, 38, 4, 0, Math.PI * 2);
+    ctx.fill();
+    // Right arm
+    ctx.fillStyle = primary;
+    ctx.beginPath();
+    ctx.roundRect(W - 8, 28, 8, 10, 3);
+    ctx.fill();
+    // Right fist (white)
+    ctx.fillStyle = '#f0f0f0';
+    ctx.beginPath();
+    ctx.arc(W - 2, 38, 4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = primary;
+
     // ── Legs (bottom third, two rounded columns) ─────────────────────────
     ctx.fillStyle = primary;
     // left leg
@@ -103,8 +126,8 @@ export class SpriteFactory {
     ctx.ellipse(W / 2, 18, 10, 8, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Facemask cage (bright silver so it reads over the white face)
-    ctx.strokeStyle = '#aaaaaa';
+    // Facemask cage — red for QB, silver for everyone else
+    ctx.strokeStyle = isQB ? '#f59e0b' : '#aaaaaa';
     ctx.lineWidth = 2.5;
     ctx.beginPath();
     ctx.arc(W / 2, 18, 12, 0.25, Math.PI - 0.25);
@@ -124,11 +147,6 @@ export class SpriteFactory {
       ctx.moveTo(W / 2, 1);
       ctx.lineTo(W / 2, 22);
       ctx.stroke();
-      // Small gold star on top of the stripe
-      ctx.fillStyle = '#f59e0b';
-      ctx.beginPath();
-      ctx.arc(W / 2, 4, 3, 0, Math.PI * 2);
-      ctx.fill();
     }
 
     rt.refresh();

@@ -8,6 +8,7 @@ import { GameStateManager } from '../managers/GameStateManager';
 import { SkillPlayManager } from '../managers/SkillPlayManager';
 import { PressureMeterManager } from '../managers/PressureMeterManager';
 import { KickMeterManager } from '../managers/KickMeterManager';
+import { MashMeterManager } from '../managers/MashMeterManager';
 
 export class GameScene extends Phaser.Scene {
   private field!: Field;
@@ -15,6 +16,7 @@ export class GameScene extends Phaser.Scene {
   private skillManager!: SkillPlayManager;
   private pressureMeter!: PressureMeterManager;
   private kickMeter!: KickMeterManager;
+  private mashMeter!: MashMeterManager;
 
   constructor() {
     super({ key: 'GameScene' });
@@ -58,6 +60,10 @@ export class GameScene extends Phaser.Scene {
     this.kickMeter.setSpaceKey(diveKey);
     this.kickMeter.setBall(ball);
 
+    // Mash meter for pocket pressure escape
+    this.mashMeter = new MashMeterManager(this);
+    this.mashMeter.setSpaceKey(diveKey);
+
     // State manager
     this.stateManager = new GameStateManager(this);
     this.stateManager.qb = qb;
@@ -68,6 +74,7 @@ export class GameScene extends Phaser.Scene {
     this.stateManager.skillManager = this.skillManager;
     this.stateManager.pressureMeter = this.pressureMeter;
     this.stateManager.kickMeter = this.kickMeter;
+    this.stateManager.mashMeter = this.mashMeter;
 
     // Initial camera position
     const targetX = Field.yardToPixel(startYard) - this.cameras.main.width / 2;
@@ -86,6 +93,9 @@ export class GameScene extends Phaser.Scene {
     }
     if (this.skillManager?.isActive) {
       this.skillManager.tick(time, delta);
+    }
+    if (this.mashMeter?.isActive) {
+      this.mashMeter.tick(time, delta);
     }
   }
 }
