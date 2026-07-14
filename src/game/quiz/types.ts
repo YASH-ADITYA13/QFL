@@ -81,20 +81,5 @@ export const RISK_CONFIG: Record<RiskLevel, RiskConfig> = {
   },
 };
 
-/** Risk level baked into each play — no separate dial needed. */
-export const PLAY_RISK: Record<PlayType, RiskLevel> = {
-  [PlayType.SHORT_PASS]:  RiskLevel.SAFE,
-  [PlayType.QB_RUN]:      RiskLevel.SAFE,
-  [PlayType.DEEP_PASS]:   RiskLevel.BALANCED,
-  [PlayType.FIELD_GOAL]:  RiskLevel.BALANCED,
-  [PlayType.HAIL_MARY]:   RiskLevel.RISKY,
-};
-
-/** Pressure-meter needle speed (Hz) per play — slow for safe plays, fast for risky. */
-export const PLAY_NEEDLE_HZ: Record<PlayType, number> = {
-  [PlayType.SHORT_PASS]:  0.55,
-  [PlayType.QB_RUN]:      0.55,
-  [PlayType.DEEP_PASS]:   0.85,
-  [PlayType.FIELD_GOAL]:  0.85,
-  [PlayType.HAIL_MARY]:   1.35,
-};
+/** Direction the attacker sends the play — opponent tries to guess this. */
+export type Direction = 'LEFT' | 'RIGHT';

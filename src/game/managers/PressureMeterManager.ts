@@ -1,32 +1,36 @@
 import Phaser from 'phaser';
 
-export type PressureOutcome = 'green' | 'yellow' | 'incomplete' | 'sacked';
+export type PressureOutcome = 'green' | 'yellow' | 'red' | 'sacked';
 
 export interface MeterResult {
   outcome: PressureOutcome;
   catchYard: number;
+  /** 0–1: needle position on the bar when Space was pressed (0=left, 1=right). */
+  needleRatio: number;
 }
 
 const BAR_W        = 340;
 const BAR_H        = 34;
 const PRESSURE_H   = 6;    // thin time-depletion strip below the zone bar
 const PRESSURE_MS  = 3200;
-const DEFAULT_OSCILLATE_HZ = 0.8;
+const OSCILLATE_HZ = 0.9;
 
 // Fixed zone boundaries (pixels from bar left)
-const YELLOW_L = BAR_W * 0.18;  // 61
-const GREEN_L  = BAR_W * 0.33;  // 112
-const GREEN_R  = BAR_W * 0.67;  // 228
-const YELLOW_R = BAR_W * 0.82;  // 279
+// Red  (0–15%, 85–100%) → QB Run
+// Yellow (15–35%, 65–85%) → Deep Pass
+// Green (35–65%) → Hail Mary  [center 45–55% = Hail Mary, outer green = also Hail Mary]
+const YELLOW_L = BAR_W * 0.15;  // 51
+const GREEN_L  = BAR_W * 0.45;  // 153
+const GREEN_R  = BAR_W * 0.55;  // 187
+const YELLOW_R = BAR_W * 0.85;  // 289
 
 export class PressureMeterManager {
   private scene: Phaser.Scene;
   private spaceKey?: Phaser.Input.Keyboard.Key;
 
-  private active       = false;
-  private startTime    = 0;
-  private throwDepth   = 0;
-  private oscillateHz  = DEFAULT_OSCILLATE_HZ;
+  private active     = false;
+  private startTime  = 0;
+  private throwDepth = 0;
   private resolve: ((r: MeterResult) => void) | null = null;
 
   private bgGfx?:      Phaser.GameObjects.Graphics;
@@ -47,13 +51,12 @@ export class PressureMeterManager {
     return this.active;
   }
 
-  runMeter(throwDepth: number, oscillateHz: number = DEFAULT_OSCILLATE_HZ): Promise<MeterResult> {
+  runMeter(throwDepth: number): Promise<MeterResult> {
     return new Promise((resolve) => {
-      this.resolve      = resolve;
-      this.throwDepth   = throwDepth;
-      this.oscillateHz  = oscillateHz;
-      this.startTime    = this.scene.time.now;
-      this.active       = true;
+      this.resolve    = resolve;
+      this.throwDepth = throwDepth;
+      this.startTime  = this.scene.time.now;
+      this.active     = true;
       this.buildGraphics();
     });
   }
@@ -65,21 +68,22 @@ export class PressureMeterManager {
     const progress = Math.min(elapsed / PRESSURE_MS, 1);
 
     if (progress >= 1) {
-      this.finish({ outcome: 'sacked', catchYard: 0 });
+      this.finish({ outcome: 'sacked', catchYard: 0, needleRatio: 0 });
       return;
     }
 
-    const needleX = ((Math.sin((elapsed / 1000) * Math.PI * 2 * this.oscillateHz) + 1) / 2) * BAR_W;
+    const needleX = ((Math.sin((elapsed / 1000) * Math.PI * 2 * OSCILLATE_HZ) + 1) / 2) * BAR_W;
 
     this.redraw(progress, needleX);
 
     if (this.spaceKey && Phaser.Input.Keyboard.JustDown(this.spaceKey)) {
+      const ratio = needleX / BAR_W;
       if (needleX >= GREEN_L && needleX <= GREEN_R) {
-        this.finish({ outcome: 'green', catchYard: this.throwDepth });
+        this.finish({ outcome: 'green',  catchYard: this.throwDepth, needleRatio: ratio });
       } else if (needleX >= YELLOW_L && needleX <= YELLOW_R) {
-        this.finish({ outcome: 'yellow', catchYard: Math.max(0, this.throwDepth - 5) });
+        this.finish({ outcome: 'yellow', catchYard: this.throwDepth, needleRatio: ratio });
       } else {
-        this.finish({ outcome: 'incomplete', catchYard: 0 });
+        this.finish({ outcome: 'red',    catchYard: this.throwDepth, needleRatio: ratio });
       }
     }
   }
@@ -210,16 +214,16 @@ export class PressureMeterManager {
     this.pressureGfx.fillStyle(Phaser.Display.Color.GetColor(pr, pg, pb), 1);
     this.pressureGfx.fillRoundedRect(0, 0, fillW, PRESSURE_H, 2);
 
-    // Dynamic label
+    // Dynamic label — shows what play the current needle position would earn
     if (inGreen) {
-      this.labelText.setText('★  TAP NOW!  ★');
-      this.labelText.setStyle({ color: '#4ade80', fontSize: '16px', stroke: '#000000', strokeThickness: 4, fontStyle: 'bold' });
+      this.labelText.setText('🔥 HAIL MARY!');
+      this.labelText.setStyle({ color: '#f97316', fontSize: '17px', stroke: '#000000', strokeThickness: 4, fontStyle: 'bold' });
     } else if (inYellow) {
-      this.labelText.setText('ALMOST...');
-      this.labelText.setStyle({ color: '#fbbf24', fontSize: '13px', stroke: '#000000', strokeThickness: 3, fontStyle: 'bold' });
+      this.labelText.setText('🎯 DEEP PASS');
+      this.labelText.setStyle({ color: '#4ade80', fontSize: '15px', stroke: '#000000', strokeThickness: 4, fontStyle: 'bold' });
     } else {
-      this.labelText.setText('TAP SPACE WHEN NEEDLE HITS GREEN');
-      this.labelText.setStyle({ color: '#94a3b8', fontSize: '12px', stroke: '#000000', strokeThickness: 3, fontStyle: 'bold' });
+      this.labelText.setText('🏃 QB RUN');
+      this.labelText.setStyle({ color: '#94a3b8', fontSize: '13px', stroke: '#000000', strokeThickness: 3, fontStyle: 'bold' });
     }
   }
 

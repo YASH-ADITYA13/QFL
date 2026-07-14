@@ -4,10 +4,10 @@ import { useRouter } from 'vue-router';
 import { useGameStore } from '../stores/gameStore';
 import { useQuizQuestions } from '../composables/useQuizQuestions';
 import { GameManager } from '../game/GameManager';
-import { PlayType } from '../game/quiz/types';
+import type { Direction } from '../game/quiz/types';
 import type { Question } from '../game/quiz/types';
 import HUD from '../components/HUD.vue';
-import PlaySelector from '../components/PlaySelector.vue';
+import DirectionPicker from '../components/DirectionPicker.vue';
 import QuestionPanel from '../components/QuestionPanel.vue';
 import PowerUpSelector from '../components/PowerUpSelector.vue';
 import GameOverOverlay from '../components/GameOverOverlay.vue';
@@ -16,8 +16,7 @@ const router = useRouter();
 const store = useGameStore();
 const { getQuestion, reset: resetQuestions } = useQuizQuestions();
 
-const showPlaySelector = ref(false);
-const isFourthDownAndInRange = ref(false);
+const showDirectionPicker = ref(false);
 const showQuestion = ref(false);
 const showPowerUp = ref(false);
 const currentQuestion = ref<Question | null>(null);
@@ -29,12 +28,11 @@ let gameManager: GameManager | null = null;
 // Bridge callbacks set on window for Phaser → Vue communication
 function setupBridge() {
   (window as any).qfl = {
-    showPlaySelector: () => {
-      isFourthDownAndInRange.value = store.down >= 4 && store.fieldPosition >= 60;
-      showPlaySelector.value = true;
+    showDirectionPicker: () => {
+      showDirectionPicker.value = true;
     },
-    hidePlaySelector: () => {
-      showPlaySelector.value = false;
+    hideDirectionPicker: () => {
+      showDirectionPicker.value = false;
     },
     showQuestion: (difficulty: string) => {
       const q = getQuestion(difficulty as any);
@@ -59,12 +57,11 @@ function setupBridge() {
   };
 }
 
-function onPlaySelected(payload: { play: PlayType }) {
-  showPlaySelector.value = false;
-  store.selectedPlay = payload.play;
+function onDirectionSelected(payload: { direction: Direction }) {
+  showDirectionPicker.value = false;
   const scene = gameManager?.getScene();
   if (scene) {
-    scene.events.emit('playSelected', payload.play);
+    scene.events.emit('directionPicked', payload.direction);
   }
 }
 
@@ -130,7 +127,7 @@ onUnmounted(() => {
     <div id="game-container" />
     <div id="ui-overlay">
       <HUD />
-      <PlaySelector v-if="showPlaySelector" :is-fourth-down-and-in-range="isFourthDownAndInRange" @select="onPlaySelected" />
+      <DirectionPicker v-if="showDirectionPicker" @select="onDirectionSelected" />
       <QuestionPanel
         v-if="showQuestion && currentQuestion"
         :question="currentQuestion"

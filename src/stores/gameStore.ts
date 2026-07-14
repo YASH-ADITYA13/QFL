@@ -5,6 +5,7 @@ import { PlayType } from '../game/quiz/types';
 export type GamePhase =
   | 'TITLE'
   | 'PRE_SNAP'
+  | 'BLUFF'
   | 'QUESTION'
   | 'ANIMATE'
   | 'PRESSURE'

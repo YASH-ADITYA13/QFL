@@ -80,6 +80,47 @@ export class AnimationManager {
     }
   }
 
+  /**
+   * CPU guessed the direction correctly — show QB throw, receiver runs the route,
+   * defender cuts across and intercepts the ball before it arrives.
+   */
+  async animateBluffIntercepted(
+    qb: Quarterback,
+    receivers: Receiver[],
+    defenders: Defender[],
+    ball: Football,
+    fieldPos: number
+  ): Promise<void> {
+    const wr  = receivers[0];
+    const def = defenders[0];
+    const centerY = Field.fieldHeight / 2;
+
+    // WR runs their full route — they don't know it's being picked off
+    const wrTargetYard = Math.min(fieldPos + 15, 95);
+    const wrTargetY    = centerY - 50;
+    wr.runRoute(wrTargetYard, wrTargetY, 750);
+
+    // Interception point: somewhere on the ball's path, before it reaches the WR
+    const interceptYard = fieldPos + 7;
+    const interceptY    = centerY - 20;
+
+    // QB throws
+    await qb.throwPulse();
+    ball.show();
+
+    // Defender and ball race to the SAME interception point at the same time
+    def.rushQB(interceptYard, interceptY, 500);
+    await ball.throwTo(interceptYard, interceptY, 500, 45);
+
+    // Ball is now at the defender's position — defender jumps on it
+    await def.intercept();
+    ball.hide();
+
+    this.scene.cameras.main.shake(180, 0.009);
+    this.showText('INTERCEPTED!', 0xff4444);
+    await new Promise<void>((r) => this.scene.time.delayedCall(700, r));
+  }
+
   async animateWrong(
     play: PlayType,
     qb: Quarterback,

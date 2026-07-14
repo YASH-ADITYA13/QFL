@@ -5,12 +5,12 @@ const H = 72;
 
 export class SpriteFactory {
   static generateTextures(scene: Phaser.Scene) {
-    SpriteFactory.makePlayerTexture(scene, 'qb',   0xcc2222, 0xdd4444, '12');
-    SpriteFactory.makePlayerTexture(scene, 'wr1',  0x2255cc, 0x4477ee, '81');
-    SpriteFactory.makePlayerTexture(scene, 'wr2',  0x2255cc, 0x4477ee, '88');
-    SpriteFactory.makePlayerTexture(scene, 'def1', 0x888888, 0xaaaaaa, '24');
-    SpriteFactory.makePlayerTexture(scene, 'def2', 0x888888, 0xaaaaaa, '55');
-    SpriteFactory.makePlayerTexture(scene, 'def3', 0x888888, 0xaaaaaa, '99');
+    SpriteFactory.makePlayerTexture(scene, 'qb',   0xcc2222, 0xee4444, '12', true);
+    SpriteFactory.makePlayerTexture(scene, 'wr1',  0xcc2222, 0xee4444, '81');
+    SpriteFactory.makePlayerTexture(scene, 'wr2',  0xcc2222, 0xee4444, '88');
+    SpriteFactory.makePlayerTexture(scene, 'def1', 0x1144bb, 0x3366dd, '24');
+    SpriteFactory.makePlayerTexture(scene, 'def2', 0x1144bb, 0x3366dd, '55');
+    SpriteFactory.makePlayerTexture(scene, 'def3', 0x1144bb, 0x3366dd, '99');
     SpriteFactory.makeFootballTexture(scene);
   }
 
@@ -26,7 +26,8 @@ export class SpriteFactory {
     key: string,
     primaryColor: number,
     padColor: number,
-    number: string
+    number: string,
+    isQB: boolean = false
   ) {
     const rt = scene.textures.createCanvas(key, W, H);
     if (!rt) return;
@@ -114,6 +115,21 @@ export class SpriteFactory {
     ctx.moveTo(W / 2 - 10, 21);
     ctx.lineTo(W / 2 + 10, 21);
     ctx.stroke();
+
+    // QB-only: gold centre stripe down the helmet crown
+    if (isQB) {
+      ctx.strokeStyle = '#f59e0b';
+      ctx.lineWidth = 3.5;
+      ctx.beginPath();
+      ctx.moveTo(W / 2, 1);
+      ctx.lineTo(W / 2, 22);
+      ctx.stroke();
+      // Small gold star on top of the stripe
+      ctx.fillStyle = '#f59e0b';
+      ctx.beginPath();
+      ctx.arc(W / 2, 4, 3, 0, Math.PI * 2);
+      ctx.fill();
+    }
 
     rt.refresh();
   }
