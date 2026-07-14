@@ -58,6 +58,12 @@ export class ScoreManager {
     this.store.score += 1;
   }
 
+  fieldGoal() {
+    this.store.score += 3;
+    this.store.touchdowns++;
+    this.resetAfterScore();
+  }
+
   turnover() {
     const s = this.store;
     s.turnovers++;

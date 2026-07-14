@@ -7,6 +7,8 @@ export type GamePhase =
   | 'PRE_SNAP'
   | 'QUESTION'
   | 'ANIMATE'
+  | 'PRESSURE'
+  | 'SKILL'
   | 'POST_PLAY'
   | 'POWER_UP'
   | 'GAME_OVER';

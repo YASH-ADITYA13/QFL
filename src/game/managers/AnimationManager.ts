@@ -3,8 +3,16 @@ import { Quarterback } from '../entities/Quarterback';
 import { Receiver } from '../entities/Receiver';
 import { Defender } from '../entities/Defender';
 import { Football } from '../entities/Football';
+import { Player } from '../entities/Player';
 import { Field } from '../entities/Field';
-import { PlayType, PLAY_YARDS } from '../quiz/types';
+import { PlayType } from '../quiz/types';
+
+export interface CatchResult {
+  /** The player who now has the ball and will be controlled during the run. */
+  carrier: Player;
+  /** The yard line where the ball was caught / handed off (run starts here). */
+  catchYard: number;
+}
 
 export class AnimationManager {
   private scene: Phaser.Scene;
@@ -13,71 +21,62 @@ export class AnimationManager {
     this.scene = scene;
   }
 
-  async animateCorrect(
+  /**
+   * Play the pre-run choreography (throw + catch, or hand-off for a QB run)
+   * and hand the ball to a carrier. The interactive YAC run takes over from here.
+   */
+  async animateCatch(
     play: PlayType,
     qb: Quarterback,
     receivers: Receiver[],
     ball: Football,
-    fieldPos: number
-  ): Promise<void> {
-    const yards = PLAY_YARDS[play];
-    const targetYard = Math.min(fieldPos + yards, 100);
+    fieldPos: number,
+    overrideCatchYard?: number
+  ): Promise<CatchResult> {
     const wr = receivers[0];
     const centerY = Field.fieldHeight / 2;
 
     switch (play) {
       case PlayType.SHORT_PASS: {
-        // QB throw → ball arcs to WR → WR catches → WR runs
+        const catchYard = overrideCatchYard ?? Math.min(fieldPos + 8, 100);
+        const wrTargetY = centerY - 40;
         await qb.throwPulse();
         ball.show();
-        const wrTargetY = centerY - 40;
-        wr.runRoute(fieldPos + 8, wrTargetY, 400);
-        await ball.throwTo(fieldPos + 8, wrTargetY, 500, 40);
+        wr.runRoute(catchYard, wrTargetY, 400);
+        await ball.throwTo(catchYard, wrTargetY, 500, 40);
         ball.hide();
         await wr.catchBall();
-        await wr.runAfterCatch(targetYard, 400);
-        break;
+        return { carrier: wr, catchYard };
       }
       case PlayType.DEEP_PASS: {
+        const catchYard = overrideCatchYard ?? Math.min(fieldPos + 20, 100);
+        const wrTargetY = centerY + 50;
         await qb.throwPulse();
         ball.show();
-        const wrTargetY = centerY + 50;
-        wr.runRoute(fieldPos + 20, wrTargetY, 600);
-        await ball.throwTo(fieldPos + 20, wrTargetY, 700, 80);
+        wr.runRoute(catchYard, wrTargetY, 600);
+        await ball.throwTo(catchYard, wrTargetY, 700, 80);
         ball.hide();
         await wr.catchBall();
-        await wr.runAfterCatch(targetYard, 300);
-        break;
+        return { carrier: wr, catchYard };
       }
       case PlayType.HAIL_MARY: {
+        const catchYard = overrideCatchYard ?? Math.min(fieldPos + 45, 100);
+        const wrTargetY = centerY;
         await qb.throwPulse();
         ball.show();
-        const wrTargetY = centerY;
-        wr.runRoute(Math.min(fieldPos + 45, 100), wrTargetY, 800);
-        await ball.throwTo(Math.min(fieldPos + 45, 100), wrTargetY, 900, 120);
+        wr.runRoute(catchYard, wrTargetY, 800);
+        await ball.throwTo(catchYard, wrTargetY, 900, 120);
         ball.hide();
         await wr.catchBall();
-        if (targetYard >= 100) {
-          await wr.runAfterCatch(100, 300);
-          await this.touchdownCelebration();
-        } else {
-          await wr.runAfterCatch(targetYard, 300);
-        }
-        break;
+        return { carrier: wr, catchYard };
       }
-      case PlayType.QB_RUN: {
+      case PlayType.QB_RUN:
+      default: {
+        // No throw — the QB tucks the ball and the run begins immediately.
         ball.hide();
-        // QB tucks and runs
-        await qb.moveTo(fieldPos + 3, centerY + 20, 200);
-        await qb.moveTo(fieldPos + 7, centerY - 10, 200); // juke
-        await qb.moveTo(targetYard, centerY, 300);
-        break;
+        const catchYard = fieldPos;
+        return { carrier: qb, catchYard };
       }
-    }
-
-    // Touchdown check
-    if (targetYard >= 100 && play !== PlayType.HAIL_MARY) {
-      await this.touchdownCelebration();
     }
   }
 
@@ -121,37 +120,81 @@ export class AnimationManager {
   }
 
   async touchdownCelebration(): Promise<void> {
-    this.showText('TOUCHDOWN!', 0xffdd00, 64);
+    const cam = this.scene.cameras.main;
+    const cx = cam.width / 2;
+    const cy = cam.height / 2;
 
-    // Confetti particles
-    const colors = [0xff0000, 0x00ff00, 0x0000ff, 0xffff00, 0xff00ff];
-    for (let i = 0; i < 30; i++) {
-      const x = Phaser.Math.Between(
-        this.scene.cameras.main.scrollX + 100,
-        this.scene.cameras.main.scrollX + this.scene.cameras.main.width - 100
-      );
-      const color = Phaser.Utils.Array.GetRandom(colors);
-      const particle = this.scene.add.rectangle(x, -10, 6, 6, color);
-      particle.setDepth(100);
+    // Big centred TOUCHDOWN! label — screen-fixed
+    const label = this.scene.add.text(cx, cy, 'TOUCHDOWN!', {
+      fontSize: '72px',
+      fontFamily: 'Arial Black, monospace',
+      color: '#ffdd00',
+      fontStyle: 'bold',
+      stroke: '#000000',
+      strokeThickness: 8,
+    });
+    label.setOrigin(0.5);
+    label.setScrollFactor(0);
+    label.setDepth(300);
+    label.setScale(0.4);
+
+    // Pop-in then fade-out
+    this.scene.tweens.add({
+      targets: label,
+      scaleX: 1.05,
+      scaleY: 1.05,
+      duration: 400,
+      ease: 'Back.easeOut',
+      yoyo: false,
+      onComplete: () => {
+        this.scene.tweens.add({
+          targets: label,
+          alpha: 0,
+          scaleX: 1.3,
+          scaleY: 1.3,
+          delay: 900,
+          duration: 600,
+          ease: 'Power2',
+          onComplete: () => label.destroy(),
+        });
+      },
+    });
+
+    // Confetti burst — all screen-fixed (scrollFactor 0), burst from top
+    const colors = [0xff3333, 0x33ff66, 0x3399ff, 0xffee00, 0xff44ee, 0xffffff, 0xff8800];
+    for (let i = 0; i < 80; i++) {
+      const startX = Phaser.Math.Between(40, cam.width - 40);
+      const startY = Phaser.Math.Between(-20, 60);
+      const size   = Phaser.Math.Between(5, 10);
+      const color  = Phaser.Utils.Array.GetRandom(colors);
+      // Mix rectangles and squares for variety
+      const w = size;
+      const h = Phaser.Math.Between(size, size * 2);
+      const particle = this.scene.add.rectangle(startX, startY, w, h, color);
+      particle.setScrollFactor(0);
+      particle.setDepth(250);
+      particle.setAngle(Phaser.Math.Between(0, 360));
       this.scene.tweens.add({
         targets: particle,
-        y: Phaser.Math.Between(50, Field.fieldHeight - 50),
-        x: x + Phaser.Math.Between(-60, 60),
-        angle: Phaser.Math.Between(0, 360),
-        duration: Phaser.Math.Between(800, 1500),
-        ease: 'Bounce.easeOut',
+        y: startY + Phaser.Math.Between(cam.height * 0.5, cam.height * 1.1),
+        x: startX + Phaser.Math.Between(-120, 120),
+        angle: `+=${Phaser.Math.Between(180, 720)}`,
+        alpha: { from: 1, to: 0.1 },
+        duration: Phaser.Math.Between(1000, 2000),
+        ease: 'Quad.easeIn',
+        delay: Phaser.Math.Between(0, 400),
         onComplete: () => particle.destroy(),
       });
     }
 
-    await new Promise<void>((r) => this.scene.time.delayedCall(1500, r));
+    await new Promise<void>((r) => this.scene.time.delayedCall(2000, r));
   }
 
   private showText(text: string, color: number, size: number = 32) {
     const cam = this.scene.cameras.main;
     const t = this.scene.add.text(
-      cam.scrollX + cam.width / 2,
-      cam.scrollY + cam.height / 2,
+      cam.width / 2,
+      cam.height / 2,
       text,
       {
         fontSize: `${size}px`,

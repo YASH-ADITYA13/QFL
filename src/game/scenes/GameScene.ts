@@ -5,10 +5,16 @@ import { Receiver } from '../entities/Receiver';
 import { Defender } from '../entities/Defender';
 import { Football } from '../entities/Football';
 import { GameStateManager } from '../managers/GameStateManager';
+import { SkillPlayManager } from '../managers/SkillPlayManager';
+import { PressureMeterManager } from '../managers/PressureMeterManager';
+import { KickMeterManager } from '../managers/KickMeterManager';
 
 export class GameScene extends Phaser.Scene {
   private field!: Field;
   private stateManager!: GameStateManager;
+  private skillManager!: SkillPlayManager;
+  private pressureMeter!: PressureMeterManager;
+  private kickMeter!: KickMeterManager;
 
   constructor() {
     super({ key: 'GameScene' });
@@ -35,6 +41,23 @@ export class GameScene extends Phaser.Scene {
     const ball = new Football(this, startYard - 1, cy);
     ball.hide();
 
+    // Skill mini-game manager (real-time YAC run) + keyboard input.
+    this.skillManager = new SkillPlayManager(this);
+    const kb = this.input.keyboard!;
+    const cursors = kb.createCursorKeys();
+    const wasd = kb.addKeys('W,A,S,D') as Record<string, Phaser.Input.Keyboard.Key>;
+    const diveKey = kb.addKey(Phaser.Input.Keyboard.KeyCodes.SPACE);
+    this.skillManager.setInput(cursors, wasd, diveKey);
+
+    // Pressure meter (shares Space key — only active during different phases)
+    this.pressureMeter = new PressureMeterManager(this);
+    this.pressureMeter.setSpaceKey(diveKey);
+
+    // Kick meter for field goals
+    this.kickMeter = new KickMeterManager(this);
+    this.kickMeter.setSpaceKey(diveKey);
+    this.kickMeter.setBall(ball);
+
     // State manager
     this.stateManager = new GameStateManager(this);
     this.stateManager.qb = qb;
@@ -42,6 +65,9 @@ export class GameScene extends Phaser.Scene {
     this.stateManager.defenders = [def1, def2, def3];
     this.stateManager.ball = ball;
     this.stateManager.field = this.field;
+    this.stateManager.skillManager = this.skillManager;
+    this.stateManager.pressureMeter = this.pressureMeter;
+    this.stateManager.kickMeter = this.kickMeter;
 
     // Initial camera position
     const targetX = Field.yardToPixel(startYard) - this.cameras.main.width / 2;
@@ -49,5 +75,17 @@ export class GameScene extends Phaser.Scene {
 
     // Start game loop
     this.stateManager.start();
+  }
+
+  update(time: number, delta: number) {
+    if (this.pressureMeter?.isActive) {
+      this.pressureMeter.tick(time, delta);
+    }
+    if (this.kickMeter?.isActive) {
+      this.kickMeter.tick(time, delta);
+    }
+    if (this.skillManager?.isActive) {
+      this.skillManager.tick(time, delta);
+    }
   }
 }

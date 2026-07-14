@@ -2,14 +2,17 @@ import Phaser from 'phaser';
 import { ScoreManager } from './ScoreManager';
 import { AnimationManager } from './AnimationManager';
 import { PowerUpManager } from './PowerUpManager';
-import { PlayType, PLAY_DIFFICULTY, PLAY_YARDS } from '../quiz/types';
+import { SkillPlayManager } from './SkillPlayManager';
+import { PressureMeterManager } from './PressureMeterManager';
+import { KickMeterManager } from './KickMeterManager';
+import { PlayType, PLAY_DIFFICULTY, RiskLevel, RISK_CONFIG, PLAY_RISK, PLAY_NEEDLE_HZ } from '../quiz/types';
 import { Quarterback } from '../entities/Quarterback';
 import { Receiver } from '../entities/Receiver';
 import { Defender } from '../entities/Defender';
 import { Football } from '../entities/Football';
 import { Field } from '../entities/Field';
 
-type GamePhase = 'PRE_SNAP' | 'QUESTION' | 'ANIMATE' | 'POST_PLAY' | 'POWER_UP' | 'GAME_OVER';
+type GamePhase = 'PRE_SNAP' | 'QUESTION' | 'ANIMATE' | 'PRESSURE' | 'SKILL' | 'POST_PLAY' | 'POWER_UP' | 'GAME_OVER';
 
 export class GameStateManager {
   private scene: Phaser.Scene;
@@ -28,6 +31,9 @@ export class GameStateManager {
   public defenders!: Defender[];
   public ball!: Football;
   public field!: Field;
+  public skillManager!: SkillPlayManager;
+  public pressureMeter!: PressureMeterManager;
+  public kickMeter!: KickMeterManager;
 
   constructor(scene: Phaser.Scene) {
     this.scene = scene;
@@ -82,7 +88,7 @@ export class GameStateManager {
     // Show play selector via Vue bridge
     (window as any).qfl?.showPlaySelector();
 
-    // Listen for play selection
+    // Listen for play selection — risk is derived from the play type
     this.scene.events.once('playSelected', (play: PlayType) => {
       this.currentPlay = play;
       this.enterQuestion();
@@ -117,29 +123,115 @@ export class GameStateManager {
       const doublePoints = this.powerUpManager.hasDoublePoints;
       if (doublePoints) this.powerUpManager.consumeDoublePoints();
 
-      await this.animManager.animateCorrect(
-        this.currentPlay!,
-        this.qb,
-        this.receivers,
-        this.ball,
-        this.scoreManager.fieldPosition
-      );
+      const lineOfScrimmage = this.scoreManager.fieldPosition;
 
-      const yards = PLAY_YARDS[this.currentPlay!];
-      this.scoreManager.advanceYards(yards, doublePoints);
-    } else {
-      await this.animManager.animateWrong(
-        this.currentPlay!,
-        this.qb,
-        this.defenders,
-        this.ball,
-        this.scoreManager.fieldPosition
-      );
+      // ── Field Goal: two-tap kick meter, no YAC run ───────────────────
+      if (this.currentPlay === PlayType.FIELD_GOAL) {
+        this.phase = 'SKILL';
+        this.store.phase = 'SKILL';
+        const kickResult = await this.kickMeter.runKick(lineOfScrimmage);
+        this.phase = 'ANIMATE';
+        this.store.phase = 'ANIMATE';
 
-      if (this.currentPlay === PlayType.QB_RUN) {
-        this.scoreManager.loseYards(5);
+        if (kickResult === 'made') {
+          this.showFeedback('FIELD GOAL!', 0xf59e0b);
+          this.scoreManager.fieldGoal();
+        } else {
+          this.showFeedback('NO GOOD', 0xef4444);
+          this.scoreManager.turnover();
+          this.scoreManager.resetAfterScore();
+        }
+        this.enterPostPlay(true);
+        return;
+      }
+
+      const isPass = this.currentPlay !== PlayType.QB_RUN;
+
+      // ── Pocket pressure meter (pass plays only) ──────────────────────
+      if (isPass) {
+        this.phase = 'PRESSURE';
+        this.store.phase = 'PRESSURE';
+
+        const defaultDepths: Record<PlayType, number> = {
+          [PlayType.SHORT_PASS]:  Math.min(lineOfScrimmage + 8,  100),
+          [PlayType.DEEP_PASS]:   Math.min(lineOfScrimmage + 20, 100),
+          [PlayType.HAIL_MARY]:   Math.min(lineOfScrimmage + 45, 100),
+          [PlayType.QB_RUN]:      lineOfScrimmage,
+          [PlayType.FIELD_GOAL]:  lineOfScrimmage,
+        };
+        const throwDepth = defaultDepths[this.currentPlay!];
+        const needleHz = PLAY_NEEDLE_HZ[this.currentPlay!];
+        const meterResult = await this.pressureMeter.runMeter(throwDepth, needleHz);
+
+        this.phase = 'ANIMATE';
+        this.store.phase = 'ANIMATE';
+
+        if (meterResult.outcome === 'sacked') {
+          await this.animManager.animateWrong(PlayType.QB_RUN, this.qb, this.defenders, this.ball, lineOfScrimmage);
+          this.scoreManager.loseYards(5);
+          this.enterPostPlay(false);
+          return;
+        }
+        if (meterResult.outcome === 'incomplete') {
+          await this.animManager.animateWrong(this.currentPlay!, this.qb, this.defenders, this.ball, lineOfScrimmage);
+          this.scoreManager.incrementDown();
+          this.enterPostPlay(false);
+          return;
+        }
+
+        // Green or yellow — animate the catch at the (possibly reduced) depth
+        const { carrier } = await this.animManager.animateCatch(
+          this.currentPlay!, this.qb, this.receivers, this.ball, lineOfScrimmage,
+          meterResult.catchYard
+        );
+        this.phase = 'SKILL';
+        this.store.phase = 'SKILL';
+        const yards = await this.skillManager.runYac({
+          carrier,
+          lineOfScrimmage,
+          config: RISK_CONFIG[PLAY_RISK[this.currentPlay!]],
+        });
+        this.phase = 'ANIMATE';
+        this.store.phase = 'ANIMATE';
+        this.scoreManager.advanceYards(yards, doublePoints);
+        if (this.store.fieldPosition >= 100) await this.animManager.touchdownCelebration();
       } else {
-        this.scoreManager.incrementDown();
+        // ── QB Run: no pressure meter, hand off straight to YAC run ────
+        const { carrier } = await this.animManager.animateCatch(
+          this.currentPlay!, this.qb, this.receivers, this.ball, lineOfScrimmage
+        );
+        this.phase = 'SKILL';
+        this.store.phase = 'SKILL';
+        const yards = await this.skillManager.runYac({
+          carrier,
+          lineOfScrimmage,
+          config: RISK_CONFIG[PLAY_RISK[this.currentPlay!]],
+        });
+        this.phase = 'ANIMATE';
+        this.store.phase = 'ANIMATE';
+        this.scoreManager.advanceYards(yards, doublePoints);
+        if (this.store.fieldPosition >= 100) await this.animManager.touchdownCelebration();
+      }
+    } else {
+      if (this.currentPlay === PlayType.FIELD_GOAL) {
+        // Blocked field goal — turnover
+        this.showFeedback('BLOCKED!', 0xef4444);
+        this.scoreManager.turnover();
+        this.scoreManager.resetAfterScore();
+      } else {
+        await this.animManager.animateWrong(
+          this.currentPlay!,
+          this.qb,
+          this.defenders,
+          this.ball,
+          this.scoreManager.fieldPosition
+        );
+
+        if (this.currentPlay === PlayType.QB_RUN) {
+          this.scoreManager.loseYards(5);
+        } else {
+          this.scoreManager.incrementDown();
+        }
       }
     }
 
@@ -212,6 +304,35 @@ export class GameStateManager {
       this.clockTimer.destroy();
     }
     (window as any).qfl?.showGameOver();
+  }
+
+  private showFeedback(text: string, color: number) {
+    const cam = this.scene.cameras.main;
+    const t = this.scene.add.text(
+      cam.scrollX + cam.width / 2,
+      cam.scrollY + cam.height / 2,
+      text,
+      {
+        fontSize: '40px',
+        fontFamily: 'monospace',
+        color: `#${color.toString(16).padStart(6, '0')}`,
+        fontStyle: 'bold',
+        stroke: '#000000',
+        strokeThickness: 5,
+      }
+    );
+    t.setOrigin(0.5);
+    t.setDepth(200);
+    t.setScrollFactor(0);
+    this.scene.tweens.add({
+      targets: t,
+      scaleX: 1.3,
+      scaleY: 1.3,
+      alpha: 0,
+      duration: 1200,
+      ease: 'Power2',
+      onComplete: () => t.destroy(),
+    });
   }
 
   private resetFormation() {

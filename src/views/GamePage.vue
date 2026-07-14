@@ -4,7 +4,7 @@ import { useRouter } from 'vue-router';
 import { useGameStore } from '../stores/gameStore';
 import { useQuizQuestions } from '../composables/useQuizQuestions';
 import { GameManager } from '../game/GameManager';
-import { PlayType, PLAY_DIFFICULTY } from '../game/quiz/types';
+import { PlayType } from '../game/quiz/types';
 import type { Question } from '../game/quiz/types';
 import HUD from '../components/HUD.vue';
 import PlaySelector from '../components/PlaySelector.vue';
@@ -17,6 +17,7 @@ const store = useGameStore();
 const { getQuestion, reset: resetQuestions } = useQuizQuestions();
 
 const showPlaySelector = ref(false);
+const isFourthDownAndInRange = ref(false);
 const showQuestion = ref(false);
 const showPowerUp = ref(false);
 const currentQuestion = ref<Question | null>(null);
@@ -29,6 +30,7 @@ let gameManager: GameManager | null = null;
 function setupBridge() {
   (window as any).qfl = {
     showPlaySelector: () => {
+      isFourthDownAndInRange.value = store.down >= 4 && store.fieldPosition >= 60;
       showPlaySelector.value = true;
     },
     hidePlaySelector: () => {
@@ -57,13 +59,12 @@ function setupBridge() {
   };
 }
 
-function onPlaySelected(play: PlayType) {
+function onPlaySelected(payload: { play: PlayType }) {
   showPlaySelector.value = false;
-  store.selectedPlay = play;
-  // Tell Phaser scene about the selection
+  store.selectedPlay = payload.play;
   const scene = gameManager?.getScene();
   if (scene) {
-    scene.events.emit('playSelected', play);
+    scene.events.emit('playSelected', payload.play);
   }
 }
 
@@ -129,7 +130,7 @@ onUnmounted(() => {
     <div id="game-container" />
     <div id="ui-overlay">
       <HUD />
-      <PlaySelector v-if="showPlaySelector" @select="onPlaySelected" />
+      <PlaySelector v-if="showPlaySelector" :is-fourth-down-and-in-range="isFourthDownAndInRange" @select="onPlaySelected" />
       <QuestionPanel
         v-if="showQuestion && currentQuestion"
         :question="currentQuestion"
