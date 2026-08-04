@@ -7,8 +7,8 @@ import { PressureMeterManager } from './PressureMeterManager';
 import type { MeterResult } from './PressureMeterManager';
 import { KickMeterManager } from './KickMeterManager';
 import { MashMeterManager } from './MashMeterManager';
-import { PlayType, PLAY_DIFFICULTY, RiskLevel, RISK_CONFIG } from '../quiz/types';
-import type { Direction, RiskConfig } from '../quiz/types';
+import { PlayType, PLAY_DIFFICULTY, RiskLevel, RISK_CONFIG, RiskConfig } from '../quiz/types';
+import type { Direction } from '../quiz/types';
 import { Quarterback } from '../entities/Quarterback';
 import { Receiver } from '../entities/Receiver';
 import { Defender } from '../entities/Defender';
@@ -256,6 +256,9 @@ export class GameStateManager {
       ? [this.receivers[1], this.receivers[0]]
       : this.receivers;
 
+    // Pre-spawn defenders downfield so they're visible during the throw
+    this.skillManager.preSpawn(lineOfScrimmage, config);
+
     const { carrier } = await this.animManager.animateCatch(
       playType, this.qb, orderedReceivers, this.ball, lineOfScrimmage
     );
@@ -480,5 +483,10 @@ export class GameStateManager {
     }
     this.ball.setPosition(fp - 1, cy);
     this.ball.hide();
+
+    // Pre-populate the YAC gauntlet so defenders are visible from snap time
+    if (this.store.isPlayerAttacking) {
+      this.skillManager.preSpawn(fp, RISK_CONFIG[RiskLevel.BALANCED]);
+    }
   }
 }

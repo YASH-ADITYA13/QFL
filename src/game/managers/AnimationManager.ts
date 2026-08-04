@@ -53,6 +53,7 @@ export class AnimationManager {
         await qb.throwPulse();
         ball.show();
         wr.runRoute(catchYard, wrTargetY, 600);
+        this.panCameraTo(catchYard, 700);
         await ball.throwTo(catchYard, wrTargetY, 700, 80);
         await wr.catchBall();
         return { carrier: wr, catchYard };
@@ -63,6 +64,7 @@ export class AnimationManager {
         await qb.throwPulse();
         ball.show();
         wr.runRoute(catchYard, wrTargetY, 800);
+        this.panCameraTo(catchYard, 900);
         await ball.throwTo(catchYard, wrTargetY, 900, 120);
         await wr.catchBall();
         return { carrier: wr, catchYard };
@@ -298,6 +300,18 @@ export class AnimationManager {
           });
         },
       });
+    });
+  }
+
+  private panCameraTo(yard: number, duration: number) {
+    const cam = this.scene.cameras.main;
+    const targetX = Math.max(0, Field.yardToPixel(yard) - cam.width / 2);
+    this.scene.tweens.killTweensOf(cam);
+    this.scene.tweens.add({
+      targets: cam,
+      scrollX: targetX,
+      duration,
+      ease: 'Sine.easeInOut',
     });
   }
 

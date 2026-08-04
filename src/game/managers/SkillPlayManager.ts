@@ -67,6 +67,15 @@ export class SkillPlayManager {
     return this.active;
   }
 
+  /** Spawn (or re-spawn) defenders downfield. Safe to call at any time. */
+  preSpawn(lineOfScrimmage: number, config: RiskConfig) {
+    // Clear any existing gauntlet sprites first
+    this.defenderSprites.forEach((s) => s.destroy());
+    this.defenderSprites = [];
+    const startX = Field.yardToPixel(lineOfScrimmage + config.baseYards);
+    this.spawnDefendersAt(startX, config);
+  }
+
   runYac(opts: YacOptions): Promise<number> {
     return new Promise((resolve) => {
       this.resolveRun = resolve;
@@ -76,7 +85,10 @@ export class SkillPlayManager {
       this.baseYards = opts.config.baseYards;
       this.endTime = this.scene.time.now + opts.config.runTimeMs;
 
-      this.spawnDefenders(opts);
+      // Spawn defenders now only if preSpawn wasn't called earlier
+      if (this.defenderSprites.length === 0) {
+        this.spawnDefenders(opts);
+      }
       this.showPrompt();
 
       const cam = this.scene.cameras.main;
@@ -130,11 +142,10 @@ export class SkillPlayManager {
       return;
     }
 
-    // Defenders chase the carrier
+    // Defenders chase the carrier (only once run is active)
     const cx = this.carrier.sprite.x;
     const cy = this.carrier.sprite.y;
     for (const d of this.defenderSprites) {
-      // Each defender has a speed stored in its data map
       const speed: number = d.getData('speed') ?? DEFENDER_BASE_SPEED;
       const dx = cx - d.x;
       const dy = cy - d.y;
@@ -226,15 +237,15 @@ export class SkillPlayManager {
   }
 
   private spawnDefenders(opts: YacOptions) {
-    const { config } = opts;
-    const startX = opts.carrier.sprite.x;
+    const startX = opts.carrier.sprite.x + 130;
+    this.spawnDefendersAt(startX, opts.config);
+  }
+
+  private spawnDefendersAt(firstX: number, config: RiskConfig) {
     const goalX = Field.yardToPixel(100);
     const height = Field.fieldHeight;
-
-    // Distribute defenders in evenly-spaced downfield bands, each parked in a
-    // randomized lane (jittered by laneSpread) so the gauntlet differs each play.
-    const firstX = startX + 130;
     const bandSpan = Math.max(120, goalX - firstX - 40);
+
     for (let i = 0; i < config.defenderCount; i++) {
       const t = config.defenderCount === 1 ? 0.5 : i / (config.defenderCount - 1);
       const x = firstX + t * bandSpan + Phaser.Math.Between(-24, 24);
@@ -246,7 +257,6 @@ export class SkillPlayManager {
       const sprite = this.scene.add.sprite(x, y, tex);
       sprite.setOrigin(0.5);
       sprite.setDepth(4);
-      // Vary speed slightly per defender so they don't move in perfect lockstep
       sprite.setData('speed', DEFENDER_BASE_SPEED + Phaser.Math.Between(-20, 30));
       this.defenderSprites.push(sprite);
     }

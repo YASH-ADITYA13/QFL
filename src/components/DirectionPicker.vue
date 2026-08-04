@@ -11,7 +11,7 @@ const emit = defineEmits<{
 const chosen = ref<Direction | null>(null);
 
 const title   = computed(() => props.mode === 'defend' ? 'READ THE PLAY'             : 'CALL YOUR PLAY');
-const hint    = computed(() => props.mode === 'defend' ? 'Guess their direction · ← / →' : 'Choose your receiver · ← / →');
+const hint    = computed(() => props.mode === 'defend' ? 'Guess their direction · ↑ / ↓' : 'Choose your receiver · ↑ / ↓');
 const accent  = computed(() => props.mode === 'defend' ? '#3b82f6' : '#f59e0b');
 
 function pick(dir: Direction) {
@@ -22,8 +22,8 @@ function pick(dir: Direction) {
 }
 
 function onKeyDown(e: KeyboardEvent) {
-  if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') pick('LEFT');
-  if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') pick('RIGHT');
+  if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') pick('LEFT');
+  if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') pick('RIGHT');
 }
 
 onMounted(() => window.addEventListener('keydown', onKeyDown));
@@ -43,7 +43,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeyDown));
           :style="chosen !== 'RIGHT' && chosen !== 'LEFT' ? { '--dp-accent': accent } : {}"
           @click="pick('LEFT')"
         >
-          <span class="dp-arrow">←</span>
+          <span class="dp-arrow">↑</span>
           <span class="dp-label">Split End</span>
         </button>
 
@@ -53,7 +53,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeyDown));
           :style="chosen !== 'LEFT' && chosen !== 'RIGHT' ? { '--dp-accent': accent } : {}"
           @click="pick('RIGHT')"
         >
-          <span class="dp-arrow">→</span>
+          <span class="dp-arrow">↓</span>
           <span class="dp-label">Flanker</span>
         </button>
       </div>
@@ -97,7 +97,8 @@ onUnmounted(() => window.removeEventListener('keydown', onKeyDown));
 
 .dp-buttons {
   display: flex;
-  gap: 24px;
+  flex-direction: column;
+  gap: 16px;
 }
 
 .dp-btn {
